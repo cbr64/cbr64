@@ -45,6 +45,7 @@ const darkTitlePalettes = [
 ];
 const particles = [];
 const bursts = [];
+const letterParticlePresets = new WeakMap();
 const pointer = { x: 0, y: 0, active: false, lastMoveAt: 0, movementX: 0, movementY: 0 };
 const camera = { x: 0, y: 0 };
 let palette = palettes[0];
@@ -66,6 +67,70 @@ let lastFrame = 0;
 
 function randomBetween(min, max) {
   return Math.random() * (max - min) + min;
+}
+
+function randomSliderValue(control) {
+  const min = Number(control.min);
+  const max = Number(control.max);
+  const step = Number(control.step);
+  const stepCount = Math.round((max - min) / step);
+  const stepIndex = Math.floor(Math.random() * (stepCount + 1));
+  const precision = Math.max(
+    (control.min.split(".")[1] || "").length,
+    (control.step.split(".")[1] || "").length
+  );
+  return Number((min + stepIndex * step).toFixed(precision));
+}
+
+function createParticlePreset() {
+  return {
+    palette: palettes[Math.floor(Math.random() * palettes.length)],
+    particleSize: randomSliderValue(particleSizeControl),
+    particleSpeed: randomSliderValue(particleSpeedControl),
+    particleBirthRate: randomSliderValue(particleBirthControl),
+    particleDuration: randomSliderValue(particleDurationControl) * 1000,
+    targetParticleCount: randomSliderValue(particleCountControl),
+    gravityStrength: randomSliderValue(gravityStrengthControl),
+    gravityDirection: Math.floor(Math.random() * 360),
+    mousePull: randomBetween(0.025, 0.06)
+  };
+}
+
+function randomContrastingSliderValue(control, referenceValue) {
+  const min = Number(control.min);
+  const max = Number(control.max);
+  const step = Number(control.step);
+  const stepCount = Math.round((max - min) / step);
+  const precision = Math.max(
+    (control.min.split(".")[1] || "").length,
+    (control.step.split(".")[1] || "").length
+  );
+  const candidates = Array.from({ length: stepCount + 1 }, (_, index) => (
+    Number((min + index * step).toFixed(precision))
+  )).filter((value) => Math.abs(value - referenceValue) >= (max - min) * 0.25);
+
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function createContrastingParticlePreset(reference) {
+  const differentPalettes = palettes.filter((candidate) => candidate !== reference.palette);
+  const differentDirections = Array.from({ length: 360 }, (_, degrees) => degrees)
+    .filter((degrees) => {
+      const difference = Math.abs(degrees - reference.gravityDirection);
+      return Math.min(difference, 360 - difference) >= 90;
+    });
+
+  return {
+    palette: differentPalettes[Math.floor(Math.random() * differentPalettes.length)],
+    particleSize: randomContrastingSliderValue(particleSizeControl, reference.particleSize),
+    particleSpeed: randomContrastingSliderValue(particleSpeedControl, reference.particleSpeed),
+    particleBirthRate: randomContrastingSliderValue(particleBirthControl, reference.particleBirthRate),
+    particleDuration: randomContrastingSliderValue(particleDurationControl, reference.particleDuration / 1000) * 1000,
+    targetParticleCount: randomContrastingSliderValue(particleCountControl, reference.targetParticleCount),
+    gravityStrength: randomContrastingSliderValue(gravityStrengthControl, reference.gravityStrength),
+    gravityDirection: differentDirections[Math.floor(Math.random() * differentDirections.length)],
+    mousePull: randomBetween(0.025, 0.06)
+  };
 }
 
 function getAccentColor(index) {
@@ -145,6 +210,20 @@ function updateControlValues() {
   particleCountValue.textContent = String(targetParticleCount);
   gravityStrengthControl.value = String(gravityStrength);
   gravityStrengthValue.textContent = `${Math.round(gravityStrength * 100)}%`;
+
+  for (const control of [
+    particleSizeControl,
+    particleSpeedControl,
+    particleBirthControl,
+    particleDurationControl,
+    particleCountControl,
+    gravityStrengthControl
+  ]) {
+    const min = Number(control.min);
+    const max = Number(control.max);
+    const progress = ((Number(control.value) - min) / (max - min)) * 100;
+    control.style.setProperty("--range-progress", `${progress.toFixed(2)}%`);
+  }
 }
 
 function updateGravityDirection(degrees) {
@@ -390,6 +469,7 @@ function makeTitleInteractive() {
     letter.textContent = character;
     letter.setAttribute("aria-label", `Letra ${character}`);
     letter.dataset.letter = character;
+    letterParticlePresets.set(letter, createParticlePreset());
     letter.addEventListener("click", handleLetterClick);
 
     const tint = document.createElement("span");
@@ -397,9 +477,22 @@ function makeTitleInteractive() {
     tint.setAttribute("aria-hidden", "true");
     tint.textContent = character;
 
-    wrapper.append(letter, tint);
+    const flash = document.createElement("span");
+    flash.className = "name-letter-flash";
+    flash.setAttribute("aria-hidden", "true");
+    flash.textContent = character;
+    flash.addEventListener("animationend", () => wrapper.classList.remove("is-flashing"));
+
+    wrapper.append(letter, tint, flash);
     title.append(wrapper);
   }
+
+  const compactTitle = text.replace(/\s/g, "");
+  const letters = [...title.querySelectorAll(".name-letter")];
+  const bustaAIndex = compactTitle.indexOf("Busta") + "Busta".indexOf("a");
+  const mIndex = compactTitle.indexOf("BustaRamos") + "BustaRamos".indexOf("m");
+  const bustaAPreset = letterParticlePresets.get(letters[bustaAIndex]);
+  letterParticlePresets.set(letters[mIndex], createContrastingParticlePreset(bustaAPreset));
 
   updateTitlePalette();
 }
@@ -415,19 +508,27 @@ function updateTitlePalette() {
 
 function handleLetterClick(event) {
   const letter = event.currentTarget;
+  const wrapper = letter.parentElement;
+  const preset = letterParticlePresets.get(letter);
   letter.classList.remove("animate-glitch");
   void letter.offsetWidth;
   letter.classList.add("animate-glitch");
   letter.addEventListener("animationend", () => letter.classList.remove("animate-glitch"), { once: true });
+  wrapper.classList.remove("is-flashing");
+  void wrapper.offsetWidth;
+  wrapper.classList.add("is-flashing");
 
-  palette = palettes[Math.floor(Math.random() * palettes.length)];
+  palette = preset.palette;
   updateTitlePalette();
-  particleSize = [0.8, 1, 1.2][Math.floor(Math.random() * 3)];
-  particleSpeed = Math.round(randomBetween(0.65, 1.8) * 10) / 10;
-  mousePull = randomBetween(0.025, 0.06);
-  const ambientParticleCount = getAmbientParticleCount();
-  targetParticleCount = Math.round(randomBetween(ambientParticleCount * 0.85, ambientParticleCount));
+  particleSize = preset.particleSize;
+  particleSpeed = preset.particleSpeed;
+  particleBirthRate = preset.particleBirthRate;
+  particleDuration = preset.particleDuration;
+  mousePull = preset.mousePull;
+  targetParticleCount = preset.targetParticleCount;
   particleCountCustomized = true;
+  gravityStrength = preset.gravityStrength;
+  updateGravityDirection(preset.gravityDirection);
   for (const particle of particles) {
     transitionParticleColor(particle, Math.floor(Math.random() * palette.length));
     particle.colorTimer = randomBetween(400, 1300);

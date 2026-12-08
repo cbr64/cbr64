@@ -6,7 +6,7 @@
 
 @property --slider-accent {
   syntax: "<color>";
-  inherits: false;
+  inherits: true;
   initial-value: #304fe5;
 }
 
@@ -29,6 +29,7 @@ html {
   --surface: rgb(255 255 255 / 62%);
   --surface-border: rgb(48 79 229 / 14%);
   --panel-bg: rgb(245 248 255 / 78%);
+  --slider-track: rgb(101 113 139 / 30%);
   --copy-shadow: 0 2px 6px rgb(25 39 71 / 24%);
   --title-shadow: 0 2px 5px rgb(0 0 0 / 48%), 0 0 12px rgb(49 91 255 / 28%);
   --font-title: 'Montserrat', sans-serif;
@@ -69,6 +70,7 @@ html.dark-mode {
   --surface: rgb(255 255 255 / 5%);
   --surface-border: rgb(170 190 255 / 20%);
   --panel-bg: rgb(12 16 32 / 78%);
+  --slider-track: rgb(160 170 196 / 30%);
   --copy-shadow: 0 2px 7px rgb(0 0 0 / 62%);
   --title-shadow: 0 2px 6px rgb(255 255 255 / 90%), 0 0 16px rgb(255 255 255 / 56%);
 }
@@ -165,7 +167,8 @@ h1 {
 }
 
 .name-letter,
-.name-letter-tint {
+.name-letter-tint,
+.name-letter-flash {
   grid-area: 1 / 1;
 }
 
@@ -198,6 +201,33 @@ h1 {
   text-shadow: var(--title-shadow);
   pointer-events: none;
   user-select: none;
+}
+
+.name-letter-flash {
+  position: relative;
+  z-index: 3;
+  color: #fff;
+  text-shadow: 0 0 8px #fff, 0 0 24px rgb(255 255 255 / 95%);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.name-letter-wrap.is-flashing .name-letter-flash {
+  animation: letter-flash 350ms ease-out both;
+}
+
+@keyframes letter-flash {
+  0%, 28% {
+    opacity: 1;
+    color: #fff;
+    text-shadow: 0 0 8px #fff, 0 0 24px rgb(255 255 255 / 95%);
+  }
+  100% {
+    opacity: 0;
+    color: #fff;
+    text-shadow: 0 0 0 #fff;
+  }
 }
 
 .name-letter:focus-visible {
@@ -312,8 +342,8 @@ h1 {
 .icon-button:focus-visible {
   transform: translateY(-3px);
   border-color: var(--accent);
-  background: var(--surface);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--page-bg);
   outline: none;
 }
 
@@ -337,6 +367,7 @@ h1 {
   top: calc(4.5rem + env(safe-area-inset-top, 0px));
   right: calc(1.25rem + env(safe-area-inset-right, 0px));
   z-index: 5;
+  border-radius: 50%;
 }
 
 .particle-controls {
@@ -395,7 +426,8 @@ h1 {
 .controls-close:hover,
 .controls-close:focus-visible {
   border-color: var(--accent);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--page-bg);
   outline: none;
 }
 
@@ -432,9 +464,56 @@ h1 {
   width: 100%;
   height: 1.2rem;
   margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
   accent-color: var(--slider-accent);
   cursor: pointer;
   transition: --slider-accent 900ms ease;
+}
+
+.control-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 0.35rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--slider-accent) 0%,
+    var(--slider-accent) var(--range-progress, 50%),
+    var(--slider-track) var(--range-progress, 50%),
+    var(--slider-track) 100%
+  );
+}
+
+.control-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.325rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--slider-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 24%);
+}
+
+.control-row input[type="range"]::-moz-range-track {
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+
+.control-row input[type="range"]::-moz-range-progress {
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--slider-accent);
+}
+
+.control-row input[type="range"]::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--slider-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 24%);
 }
 
 .gravity-controls {
@@ -459,6 +538,28 @@ h1 {
   direction: rtl;
 }
 
+.control-row input[type="range"].gravity-strength-slider::-webkit-slider-runnable-track {
+  width: 0.35rem;
+  height: 100%;
+  background: linear-gradient(
+    to top,
+    var(--slider-accent) 0%,
+    var(--slider-accent) var(--range-progress, 50%),
+    var(--slider-track) var(--range-progress, 50%),
+    var(--slider-track) 100%
+  );
+}
+
+.control-row input[type="range"].gravity-strength-slider::-webkit-slider-thumb {
+  margin-top: 0;
+  margin-left: -0.325rem;
+}
+
+.control-row input[type="range"].gravity-strength-slider::-moz-range-track,
+.control-row input[type="range"].gravity-strength-slider::-moz-range-progress {
+  width: 0.35rem;
+  height: 100%;
+}
 .gravity-direction-control {
   display: flex;
   align-items: center;
