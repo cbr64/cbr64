@@ -24,7 +24,7 @@ html {
   color-scheme: light;
   --page-bg: #f5f8ff;
   --text: #192747;
-  --muted: #65718b;
+  --muted: #657fff;
   --accent: #304fe5;
   --surface: rgb(255 255 255 / 62%);
   --surface-border: rgb(48 79 229 / 14%);
@@ -156,7 +156,7 @@ h1 {
   font-family: var(--font-title);
   font-size: clamp(2.6rem, 9.2vw, 7.6rem);
   font-weight: 800;
-  line-height: 1.05;
+  line-height: 0.8;
   letter-spacing: -0.075em;
   color: var(--text);
 }
@@ -328,7 +328,7 @@ h1 {
   color: var(--muted);
   font: inherit;
   cursor: pointer;
-  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -340,7 +340,6 @@ h1 {
 
 .icon-button:hover,
 .icon-button:focus-visible {
-  transform: translateY(-3px);
   border-color: var(--accent);
   background: var(--accent);
   color: var(--page-bg);
@@ -616,6 +615,11 @@ html.dark-mode .theme-toggle .sun-icon {
   .hero {
     padding-top: 3rem;
     padding-bottom: 2rem;
+  }
+
+  .particle-controls {
+    -webkit-backdrop-filter: blur(12px) saturate(125%);
+    backdrop-filter: blur(12px) saturate(125%);
   }
 
   .intro {

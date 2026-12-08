@@ -24,6 +24,8 @@ const liquidContext = liquidCanvas.getContext("2d");
 const canvas = document.getElementById("particle-canvas");
 const context = canvas.getContext("2d");
 const cellSize = 10;
+const liquidPointCount = 48;
+const liquidPoints = new Float32Array(liquidPointCount * 2);
 const palettes = [
   ["#00e5ff", "#ffffff", "#315bff", "#ff35c8", "#000000"],
   ["#38f5ff", "#ffffff", "#145cff", "#fa4bd7", "#000000"],
@@ -48,6 +50,7 @@ const bursts = [];
 const letterParticlePresets = new WeakMap();
 const pointer = { x: 0, y: 0, active: false, lastMoveAt: 0, movementX: 0, movementY: 0 };
 const camera = { x: 0, y: 0 };
+const renderedCamera = { x: 0, y: 0 };
 let palette = palettes[0];
 let accentColorIndex = 2;
 let particleSize = 1;
@@ -64,6 +67,9 @@ let width = 0;
 let height = 0;
 let pixelRatio = 1;
 let lastFrame = 0;
+let lastLiquidFrame = 0;
+let animationFrameId = null;
+let resizeFrameId = null;
 
 function randomBetween(min, max) {
   return Math.random() * (max - min) + min;
@@ -193,7 +199,8 @@ function initializeSliderColorCycles() {
 }
 
 function getAmbientParticleCount() {
-  return Math.max(360, Math.min(1100, Math.round((width * height) / 2000)));
+  const minimumCount = width <= 768 ? 220 : 360;
+  return Math.max(minimumCount, Math.min(1100, Math.round((width * height) / 2000)));
 }
 
 function updateControlValues() {
@@ -307,9 +314,8 @@ function getGradientColor(colors, timestamp, offset) {
 }
 
 function drawLiquidShape(centerX, centerY, radius, phase) {
-  const pointCount = 48;
-  const points = Array.from({ length: pointCount }, (_, index) => {
-    const angle = (index / pointCount) * Math.PI * 2;
+  for (let index = 0; index < liquidPointCount; index += 1) {
+    const angle = (index / liquidPointCount) * Math.PI * 2;
     const wave = 1
       + Math.sin(angle * 3 + phase) * 0.14
       + Math.cos(angle * 2 - phase * 0.7) * 0.09
@@ -318,23 +324,27 @@ function drawLiquidShape(centerX, centerY, radius, phase) {
       + Math.sin(angle * 11 + phase * 0.3) * 0.025
       + Math.cos(angle * 14 - phase * 0.25) * 0.02
       + Math.sin(angle * 17 + phase * 0.18) * 0.012;
-    return {
-      x: centerX + Math.cos(angle) * radius * wave,
-      y: centerY + Math.sin(angle) * radius * wave
-    };
-  });
-  const midpoint = (first, second) => ({
-    x: (first.x + second.x) / 2,
-    y: (first.y + second.y) / 2
-  });
+    const pointIndex = index * 2;
+    liquidPoints[pointIndex] = centerX + Math.cos(angle) * radius * wave;
+    liquidPoints[pointIndex + 1] = centerY + Math.sin(angle) * radius * wave;
+  }
 
   liquidContext.beginPath();
-  const start = midpoint(points[points.length - 1], points[0]);
-  liquidContext.moveTo(start.x, start.y);
-  points.forEach((point, index) => {
-    const nextMidpoint = midpoint(point, points[(index + 1) % points.length]);
-    liquidContext.quadraticCurveTo(point.x, point.y, nextMidpoint.x, nextMidpoint.y);
-  });
+  const lastPointIndex = (liquidPointCount - 1) * 2;
+  liquidContext.moveTo(
+    (liquidPoints[lastPointIndex] + liquidPoints[0]) / 2,
+    (liquidPoints[lastPointIndex + 1] + liquidPoints[1]) / 2
+  );
+  for (let index = 0; index < liquidPointCount; index += 1) {
+    const pointIndex = index * 2;
+    const nextPointIndex = ((index + 1) % liquidPointCount) * 2;
+    liquidContext.quadraticCurveTo(
+      liquidPoints[pointIndex],
+      liquidPoints[pointIndex + 1],
+      (liquidPoints[pointIndex] + liquidPoints[nextPointIndex]) / 2,
+      (liquidPoints[pointIndex + 1] + liquidPoints[nextPointIndex + 1]) / 2
+    );
+  }
   liquidContext.closePath();
   liquidContext.fill();
 }
@@ -433,7 +443,8 @@ function syncParticleCount() {
 function resizeCanvas() {
   width = window.innerWidth;
   height = window.innerHeight;
-  pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const maxPixelRatio = width <= 768 ? 1.25 : 1.75;
+  pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
   const liquidPixelRatio = Math.min(pixelRatio, 1);
   liquidCanvas.width = Math.round(width * liquidPixelRatio);
   liquidCanvas.height = Math.round(height * liquidPixelRatio);
@@ -636,12 +647,29 @@ function updateParticles(delta) {
 }
 
 function updateCamera(delta) {
+  if (!pointer.active && Math.abs(camera.x) < 0.01 && Math.abs(camera.y) < 0.01) {
+    camera.x = 0;
+    camera.y = 0;
+    if (renderedCamera.x !== 0 || renderedCamera.y !== 0) {
+      renderedCamera.x = 0;
+      renderedCamera.y = 0;
+      root.style.setProperty("--hero-shift-x", "0px");
+      root.style.setProperty("--hero-shift-y", "0px");
+      root.style.setProperty("--background-shift-x", "0px");
+      root.style.setProperty("--background-shift-y", "0px");
+    }
+    return;
+  }
+
   const targetX = pointer.active ? -(pointer.x / width - 0.5) * 36 : 0;
   const targetY = pointer.active ? -(pointer.y / height - 0.5) * 36 : 0;
   const smoothing = 1 - Math.exp(-delta / 90);
   camera.x += (targetX - camera.x) * smoothing;
   camera.y += (targetY - camera.y) * smoothing;
 
+  if (Math.abs(camera.x - renderedCamera.x) < 0.05 && Math.abs(camera.y - renderedCamera.y) < 0.05) return;
+  renderedCamera.x = camera.x;
+  renderedCamera.y = camera.y;
   root.style.setProperty("--hero-shift-x", `${camera.x}px`);
   root.style.setProperty("--hero-shift-y", `${camera.y}px`);
   root.style.setProperty("--background-shift-x", `${camera.x * 0.22}px`);
@@ -681,14 +709,17 @@ function moveTitleToCenter(initialTop) {
 }
 
 function drawFrame(timestamp) {
+  animationFrameId = null;
   const delta = lastFrame ? timestamp - lastFrame : 16.67;
   lastFrame = timestamp;
   updateCamera(delta);
   context.clearRect(0, 0, width, height);
-  drawLiquidBackground(timestamp);
+  if (!lastLiquidFrame || timestamp - lastLiquidFrame >= 1000 / 30) {
+    drawLiquidBackground(timestamp);
+    lastLiquidFrame = timestamp;
+  }
   emitMouseParticles(delta);
   updateParticles(delta);
-  syncParticleCount();
 
   for (const particle of particles) {
     context.globalAlpha = particle.alpha;
@@ -699,11 +730,13 @@ function drawFrame(timestamp) {
     context.fillRect(x, y, size, size);
   }
 
-  const activeBursts = [];
-  for (const burst of bursts) {
+  for (let index = bursts.length - 1; index >= 0; index -= 1) {
+    const burst = bursts[index];
     const progress = (timestamp - burst.startedAt) / 400;
-    if (progress >= 1) continue;
-    activeBursts.push(burst);
+    if (progress >= 1) {
+      bursts.splice(index, 1);
+      continue;
+    }
     const eased = 1 - (1 - progress) ** 3;
     context.globalAlpha = 1 - progress;
     context.strokeStyle = palette[3];
@@ -712,15 +745,30 @@ function drawFrame(timestamp) {
     context.arc(burst.x, burst.y, 8 + eased * 145, 0, Math.PI * 2);
     context.stroke();
   }
-  bursts.splice(0, bursts.length, ...activeBursts);
   context.globalAlpha = 1;
-  window.requestAnimationFrame(drawFrame);
+  if (!document.hidden) animationFrameId = window.requestAnimationFrame(drawFrame);
 }
 
 makeTitleInteractive();
 updateGravityDirection(90);
 resizeCanvas();
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", () => {
+  if (resizeFrameId !== null) return;
+  resizeFrameId = window.requestAnimationFrame(() => {
+    resizeFrameId = null;
+    resizeCanvas();
+  });
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (animationFrameId !== null) window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+    lastFrame = 0;
+    lastLiquidFrame = 0;
+    return;
+  }
+  if (animationFrameId === null) animationFrameId = window.requestAnimationFrame(drawFrame);
+});
 window.addEventListener("pointermove", (event) => {
   if (event.target instanceof Element && event.target.closest(".particle-controls, .controls-toggle, .theme-toggle")) {
     pointer.active = false;
@@ -825,4 +873,4 @@ gravityDial.addEventListener("keydown", (event) => {
 updateAccentColor();
 initializeSliderColorCycles();
 window.setInterval(advanceAccentColor, 2100);
-window.requestAnimationFrame(drawFrame);
+if (!document.hidden) animationFrameId = window.requestAnimationFrame(drawFrame);
